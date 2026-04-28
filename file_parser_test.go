@@ -2,68 +2,66 @@ package file_parser
 
 import (
 	"bytes"
-	"github.com/google/go-cmp/cmp"
+	"errors"
 	"testing"
+
+	"github.com/google/go-cmp/cmp"
 )
 
 func TestParseData(t *testing.T) {
 	data := []struct {
-		name   string
-		in     []byte
-		out    []string
-		errMsg string
+		name string
+		in   []byte
+		out  []string
+		err  error
 	}{
 		{
-			name:   "simple",
-			in:     []byte("3\nhello\ngoodbye\ngreetings\n"),
-			out:    []string{"hello", "goodbye", "greetings"},
-			errMsg: "",
+			name: "simple",
+			in:   []byte("3\nhello\ngoodbye\ngreetings\n"),
+			out:  []string{"hello", "goodbye", "greetings"},
+			err:  nil,
 		},
 		{
-			name:   "empty_error",
-			in:     []byte(""),
-			out:    nil,
-			errMsg: "empty",
+			name: "empty_error",
+			in:   []byte(""),
+			out:  nil,
+			err:  ErrEmpty,
 		},
 		{
-			name:   "zero",
-			in:     []byte("0\n"),
-			out:    []string{},
-			errMsg: "",
+			name: "zero",
+			in:   []byte("0\n"),
+			out:  []string{},
+			err:  nil,
 		},
 		{
-			name:   "number_error",
-			in:     []byte("asdf\nhello\ngoodbye\ngreetings\n"),
-			out:    nil,
-			errMsg: `strconv.Atoi: parsing "asdf": invalid syntax`,
+			name: "number_error",
+			in:   []byte("asdf\nhello\ngoodbye\ngreetings\n"),
+			out:  nil,
+			err:  &ParseError{CountStr: "asdf"},
 		},
 		{
-			name:   "line_count_error",
-			in:     []byte("4\nhello\ngoodbye\ngreetings\n"),
-			out:    nil,
-			errMsg: "too few lines",
+			name: "line_count_error",
+			in:   []byte("4\nhello\ngoodbye\ngreetings\n"),
+			out:  nil,
+			err:  ErrTooFewLines,
 		},
 	}
 	for _, d := range data {
 		t.Run(d.name, func(t *testing.T) {
 			r := bytes.NewReader(d.in)
 			out, err := ParseData(r)
-			var errMsg string
-			if err != nil {
-				errMsg = err.Error()
+			if !errors.Is(err, d.err) {
+				t.Errorf("expected %v, got %v", d.err, err)
 			}
 			if diff := cmp.Diff(d.out, out); diff != "" {
 				t.Error(diff)
 			}
-			if diff := cmp.Diff(d.errMsg, errMsg); diff != "" {
-				t.Error(diff)
+			if err == nil {
+				roundTrip := ToData(out)
+				if diff := cmp.Diff(d.in, roundTrip); diff != "" {
+					t.Error(diff)
+				}
 			}
-			//if err == nil {
-			//	roundTrip := ToData(out)
-			//	if diff := cmp.Diff(d.in, roundTrip); diff != "" {
-			//		t.Error(diff)
-			//	}
-			//}
 		})
 	}
 }
@@ -80,11 +78,11 @@ func FuzzParseData(f *testing.F) {
 		r := bytes.NewReader(in)
 		out, err := ParseData(r)
 		if err != nil {
-			t.Skip("invalid number")
+			t.Skip("handled error")
 		}
 		roundTrip := ToData(out)
 		rtr := bytes.NewReader(roundTrip)
-		out2, err := ParseData(rtr)
+		out2, _ := ParseData(rtr)
 		if diff := cmp.Diff(out, out2); diff != "" {
 			t.Error(diff)
 		}

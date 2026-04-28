@@ -4,26 +4,50 @@ import (
 	"bufio"
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"strconv"
 	"strings"
 )
 
+var (
+	ErrTooFewLines  = errors.New("too few lines")
+	ErrTooManyLines = errors.New("too many lines")
+	ErrEmpty        = errors.New("empty")
+	ErrNegative     = errors.New("no negative numbers")
+	ErrBlankLine    = errors.New("blank line")
+)
+
+type ParseError struct {
+	CountStr string
+}
+
+func (pe *ParseError) Error() string {
+	return fmt.Sprintf("cannot parse %q", pe.CountStr)
+}
+
+func (pe *ParseError) Is(err error) bool {
+	if e, ok := errors.AsType[*ParseError](err); ok {
+		return e.CountStr == pe.CountStr
+	}
+	return false
+}
+
 func ParseData(r io.Reader) ([]string, error) {
 	s := bufio.NewScanner(r)
 	if !s.Scan() {
-		return nil, errors.New("empty")
+		return nil, ErrEmpty
 	}
 	countStr := s.Text()
 	count, err := strconv.Atoi(countStr)
 	if err != nil {
-		return nil, err
+		return nil, &ParseError{CountStr: countStr}
 	}
 	out := make([]string, 0, count)
-	for i := 0; i < count; i++ {
+	for range count {
 		hasLine := s.Scan()
 		if !hasLine {
-			return nil, errors.New("too few lines")
+			return nil, ErrTooFewLines
 		}
 		line := s.Text()
 		out = append(out, line)
@@ -38,37 +62,37 @@ func ParseDataFixed(r io.Reader) ([]string, error) {
 	// first line is number of lines
 	s := bufio.NewScanner(r)
 	if !s.Scan() {
-		return nil, errors.New("empty")
+		return nil, ErrEmpty
 	}
 	countStr := s.Text()
 	count, err := strconv.Atoi(countStr)
 	if err != nil {
-		return nil, err
+		return nil, &ParseError{CountStr: countStr}
 	}
 	// test 1 fix start
-	if count > 1000 {
-		return nil, errors.New("too many")
+	if count < 0 {
+		return nil, ErrNegative
 	}
 	// test 1 fix end
-	// test 2 fix start
-	if count < 0 {
-		return nil, errors.New("no negative numbers")
+	// test 3 fix start
+	if count > 1000 {
+		return nil, ErrTooManyLines
 	}
-	// test 2 fix end
+	// test 3 fix end
 	out := make([]string, 0, count)
 	// each following line is an entry in the slice
-	for i := 0; i < count; i++ {
+	for range count {
 		hasLine := s.Scan()
 		if !hasLine {
-			return nil, errors.New("too few lines")
+			return nil, ErrTooFewLines
 		}
 		line := s.Text()
-		// test 3 fix start
+		// test 2 fix start
 		line = strings.TrimSpace(line)
 		if len(line) == 0 {
-			return nil, errors.New("blank line")
+			return nil, ErrBlankLine
 		}
-		// test 3 fix end
+		// test 2 fix end
 		out = append(out, line)
 	}
 	// return the slice
